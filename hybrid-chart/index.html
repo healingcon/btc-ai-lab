@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0E14">
 <title>BTC 하이브리드 차트 | 비트코인 실시간 시세·일봉 MA120·기술적 지표 대시보드</title>
-<meta name="description" content="비트코인(BTC) 실시간 시세와 일봉 MA120 대세선, 24시간 3% 횡보장 필터, EMA 20·60, 볼린저밴드, RSI(14), ATR×1.5 손절·익절 기준을 한 화면에서 보는 무료 기술적 지표 대시보드입니다. PWA로 홈 화면에 추가해 앱처럼 사용할 수 있습니다.">
+<meta name="description" content="비트코인(BTC) 실시간 시세와 일봉 MA120 대세선, 24시간 3% 횡보장 필터, EMA 20·60, 볼린저밴드, RSI(14), 현물·선물 레버리지(1~20배)에 연동되는 ATR 손절·익절 기준을 한 화면에서 보는 무료 기술적 지표 대시보드입니다. PWA로 홈 화면에 추가해 앱처럼 사용할 수 있습니다.">
 <meta name="keywords" content="비트코인, BTC, 실시간 시세, 일봉 MA120, EMA, 볼린저밴드, RSI, ATR, 하이브리드 필터, BTC 차트, 김치프리미엄, 펀딩비">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://healingcon.github.io/btc-ai-lab/hybrid-chart/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BTC 하이브리드 차트">
 <meta property="og:title" content="BTC 하이브리드 차트 | 비트코인 실시간 시세·기술적 지표 대시보드">
-<meta property="og:description" content="일봉 MA120 대세선과 24시간 3% 변동폭 필터로 현재 BTC 시황을 한눈에. 인터랙티브 캔들 차트·RSI·볼린저밴드·ATR 레벨과 5배 계산기까지 무료로 제공합니다.">
+<meta property="og:description" content="일봉 MA120 대세선과 24시간 3% 변동폭 필터로 현재 BTC 시황을 한눈에. 인터랙티브 캔들 차트·RSI·볼린저밴드·ATR 레벨과 현물·선물 레버리지(1~20배) 계산기까지 무료로 제공합니다.">
 <meta property="og:url" content="https://healingcon.github.io/btc-ai-lab/hybrid-chart/">
 <meta property="og:image" content="https://healingcon.github.io/btc-ai-lab/hybrid-chart/icon-512.png">
 <meta property="og:locale" content="ko_KR">
@@ -92,7 +92,11 @@
   .badge-lev{
     font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:6px;flex:0 0 auto;
     background:var(--gold-bg);color:var(--gold);border:1px solid rgba(255,184,0,0.3);
+    white-space:nowrap;font-variant-numeric:tabular-nums;transition:background .2s,color .2s,border-color .2s;
   }
+  .badge-lev.mode-spot{background:var(--green-bg);color:var(--green);border-color:rgba(0,230,138,0.38)}
+  .badge-lev.mode-isolated{background:var(--gold-bg);color:var(--gold);border-color:rgba(255,184,0,0.3)}
+  .badge-lev.mode-cross{background:rgba(167,139,250,0.14);color:#B69CFF;border-color:rgba(167,139,250,0.42)}
   .top-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
   .btn-install{
     display:inline-flex;align-items:center;gap:4px;
@@ -116,7 +120,11 @@
   @media (max-width:420px){
     .btn-refresh-label{display:none}
     .btn-refresh{padding:0 9px}
-    .badge-lev{display:none}
+    .badge-lev{font-size:9.5px;padding:2px 5px}
+    .brand-title{font-size:13.5px}
+    .brand{gap:6px}
+    .top-bar{gap:6px}
+    .btn-install{padding:0 8px}
   }
 
   /* ── Ad slots ─────────────────────────── */
@@ -350,7 +358,54 @@
   .atr-plan b{color:var(--text)}
   .atr-plan .l-sl{color:var(--red);font-weight:800}
   .atr-plan .l-tp{color:var(--green);font-weight:800}
+  .atr-plan .l-liq{color:#FF9F43;font-weight:800}
+  .atr-plan .l-warn{color:var(--gold);font-weight:800}
+  .atr-plan .l-sub{margin-top:3px;color:var(--text-muted)}
   .chart-hint{font-size:10.5px;color:var(--text-muted);margin-top:6px;text-align:center}
+
+  /* ── Investment Mode & Leverage Panel ─── */
+  .inv-panel{
+    background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:12px 14px;margin-bottom:14px;box-shadow:var(--shadow);
+  }
+  .inv-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+  .inv-title{font-size:12.5px;font-weight:800;letter-spacing:-0.01em;min-width:0}
+  .inv-title small{font-size:10.5px;font-weight:700;color:var(--text-muted);margin-left:3px}
+  .inv-cur{
+    font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;white-space:nowrap;
+    background:var(--gold-bg);color:var(--gold);border:1px solid rgba(255,184,0,0.32);
+    font-variant-numeric:tabular-nums;transition:background .2s,color .2s,border-color .2s;
+  }
+  .inv-cur.mode-spot{background:var(--green-bg);color:var(--green);border-color:rgba(0,230,138,0.38)}
+  .inv-cur.mode-cross{background:rgba(167,139,250,0.14);color:#B69CFF;border-color:rgba(167,139,250,0.42)}
+  .inv-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+  .inv-mode-btn{
+    height:44px;border-radius:11px;border:1px solid var(--line);background:var(--card-sub);
+    color:var(--text-muted);font-size:12.5px;font-weight:800;font-family:inherit;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;padding:0 4px;
+    transition:background .15s,color .15s,border-color .15s;
+  }
+  .inv-mode-btn small{font-size:10px;font-weight:700;opacity:.85}
+  .inv-mode-btn:active{transform:scale(0.97)}
+  .inv-mode-btn.active[data-mode="spot"]{background:var(--green-bg);color:var(--green);border-color:rgba(0,230,138,0.5)}
+  .inv-mode-btn.active[data-mode="isolated"]{background:var(--gold-bg);color:var(--gold);border-color:rgba(255,184,0,0.5)}
+  .inv-mode-btn.active[data-mode="cross"]{background:rgba(167,139,250,0.14);color:#B69CFF;border-color:rgba(167,139,250,0.5)}
+  .inv-lev-row{display:flex;align-items:center;gap:10px}
+  .inv-lev-lbl{font-size:11.5px;font-weight:700;color:var(--text-muted);white-space:nowrap}
+  .inv-range{flex:1;min-width:0;height:30px;accent-color:var(--gold);cursor:pointer}
+  .inv-lev-val{font-size:14px;font-weight:900;color:var(--gold);min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
+  .inv-presets{display:flex;gap:6px;margin-top:2px}
+  .inv-chip{
+    flex:1;min-width:0;height:38px;border-radius:9px;border:1px solid var(--line);background:transparent;
+    color:var(--text-muted);font-size:12px;font-weight:800;font-family:inherit;cursor:pointer;
+    font-variant-numeric:tabular-nums;transition:background .15s,color .15s,border-color .15s;
+  }
+  .inv-chip.active{background:var(--gold-bg);color:var(--gold);border-color:rgba(255,184,0,0.5)}
+  .inv-chip:active{transform:scale(0.96)}
+  .inv-panel.spot .inv-range,.inv-panel.spot .inv-chip{opacity:.32;pointer-events:none}
+  .inv-panel.spot .inv-lev-val{color:var(--green)}
+  .inv-hint{font-size:10.5px;color:var(--text-muted);margin-top:8px;line-height:1.5;font-variant-numeric:tabular-nums}
+  .inv-hint b{color:var(--text)}
 
   /* Table styling */
   .tf-table{width:100%;border-collapse:collapse;font-size:12px}
@@ -362,6 +417,13 @@
   .pill-inside{background:var(--gold-bg);color:var(--gold)}
 
   /* Level rows */
+  .lvl-note{
+    margin-top:10px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,0.035);
+    border:1px solid rgba(255,255,255,0.07);font-size:11px;line-height:1.55;color:var(--text-muted);word-break:keep-all;
+  }
+  .lvl-note b{color:var(--text)}
+  .lvl-note.warn{background:var(--gold-bg);border-color:rgba(255,184,0,0.3);color:#E9D9AE}
+  .lvl-note.warn b{color:var(--gold)}
   .lvl-row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
   .lvl-row:last-child{border-bottom:0}
   .lvl-left{display:flex;align-items:center;gap:8px}
@@ -377,6 +439,10 @@
   }
   .seg-btn.active-long{background:var(--green-bg);color:var(--green);border-color:rgba(0,230,138,0.45)}
   .seg-btn.active-short{background:var(--red-bg);color:var(--red);border-color:rgba(255,82,82,0.45)}
+  .seg-btn:disabled{opacity:0.35;cursor:not-allowed}
+  .f-input:disabled{opacity:0.55;cursor:not-allowed}
+  .calc-note{font-size:10.5px;color:var(--text-muted);line-height:1.55;margin-top:8px;word-break:keep-all}
+  .calc-note.warn{color:var(--gold)}
 
   .f-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
   .f-group{display:flex;flex-direction:column;gap:4px}
@@ -498,7 +564,7 @@
     <div class="brand">
       <div class="brand-logo" aria-hidden="true">₿</div>
       <h1 class="brand-title">BTC 하이브리드 차트</h1>
-      <span class="badge-lev">5x 격리</span>
+      <span class="badge-lev mode-isolated" id="levBadge">5x 격리</span>
     </div>
     <div class="top-actions">
       <button class="btn-install" id="installBtn" type="button" onclick="openInstallGuide()" aria-label="홈 화면에 앱으로 추가">📱 <span>앱 설치</span></button>
@@ -508,6 +574,32 @@
       </button>
     </div>
   </div>
+
+  <!-- 투자 모드 & 레버리지 설정 (현물 / 선물 격리 / 선물 교차 · 1~20x) -->
+  <section class="inv-panel" id="invPanel" aria-label="투자 설정">
+    <div class="inv-head">
+      <span class="inv-title">⚙️ 투자 설정 <small>모드 · 배율</small></span>
+      <span class="inv-cur mode-isolated" id="invCur">선물(격리) · 5x</span>
+    </div>
+    <div class="inv-modes" role="group" aria-label="투자 모드">
+      <button class="inv-mode-btn" type="button" data-mode="spot" onclick="setInvestMode('spot')">현물 <small>(1x)</small></button>
+      <button class="inv-mode-btn active" type="button" data-mode="isolated" onclick="setInvestMode('isolated')">선물·격리</button>
+      <button class="inv-mode-btn" type="button" data-mode="cross" onclick="setInvestMode('cross')">선물·교차</button>
+    </div>
+    <div class="inv-lev-row">
+      <label class="inv-lev-lbl" for="invLevRange">배율</label>
+      <input class="inv-range" type="range" id="invLevRange" min="1" max="20" step="1" value="5" aria-label="선물 레버리지 배율 (1~20배)" oninput="setInvestLev(this.value)">
+      <span class="inv-lev-val" id="invLevVal">5x</span>
+    </div>
+    <div class="inv-presets" id="invPresets" role="group" aria-label="배율 프리셋">
+      <button class="inv-chip" type="button" data-lev="1" onclick="setInvestLev(1)">1x</button>
+      <button class="inv-chip" type="button" data-lev="3" onclick="setInvestLev(3)">3x</button>
+      <button class="inv-chip active" type="button" data-lev="5" onclick="setInvestLev(5)">5x</button>
+      <button class="inv-chip" type="button" data-lev="10" onclick="setInvestLev(10)">10x</button>
+      <button class="inv-chip" type="button" data-lev="20" onclick="setInvestLev(20)">20x</button>
+    </div>
+    <div class="inv-hint" id="invHint">손절 폭 ATR×1.5 · 익절 TP1~3 1:1 / 1:2 / 1:3</div>
+  </section>
 
   <!-- 상단 광고 배너 슬롯 -->
   <aside class="ad-slot" id="ad-top" data-slot="top" aria-label="광고"></aside>
@@ -632,7 +724,7 @@
   <div class="tab-bar" role="tablist">
     <button class="tab-btn active" type="button" onclick="switchTab('chart', this)">📈 차트</button>
     <button class="tab-btn" type="button" onclick="switchTab('tf', this)">📊 타임프레임</button>
-    <button class="tab-btn" type="button" onclick="switchTab('levels', this)">🎯 5배 플랜</button>
+    <button class="tab-btn" id="tabLevels" type="button" onclick="switchTab('levels', this)">🎯 5배 플랜</button>
     <button class="tab-btn" type="button" onclick="switchTab('calc', this)">🧮 계산기</button>
     <button class="tab-btn" type="button" onclick="switchTab('journal', this)">📝 매매일지</button>
   </div>
@@ -673,6 +765,7 @@
         <span><i style="background:#A78BFA"></i>BB(20,2)</span>
         <span><i style="background:#22D3EE"></i>일봉 MA120</span>
         <span><i style="background:#FF5252"></i>SL</span>
+        <span><i style="background:#FF9F43"></i>청산(선물)</span>
         <span><i style="background:#00E68A"></i>TP1~3</span>
       </div>
       <div class="atr-plan" id="atrPlan" style="display:none"></div>
@@ -703,16 +796,17 @@
     </div>
   </div>
 
-  <!-- Tab: 5x Level Plan -->
+  <!-- Tab: Leverage Level Plan -->
   <div class="tab-pane" id="pane-levels">
     <div class="sub-box">
       <div class="sub-title">
-        <span>5배 격리 레벨 계획</span>
+        <span id="levelsTitle">5배 격리 레벨 계획</span>
         <small id="levelsBias">1시간봉 ATR×1.5 · 확인 중</small>
       </div>
       <div id="levelsList">
         <div style="text-align:center;padding:12px;color:var(--text-muted)">데이터 조회 중...</div>
       </div>
+      <div class="lvl-note" id="levelsNote" style="display:none"></div>
     </div>
     <div class="sub-box" style="font-size:11.5px;color:var(--text-muted);line-height:1.6">
       💡 <b>참고 안내</b>: 표시된 레버리지 손익률은 수수료·펀딩비를 제외한 계산값입니다. 실제 거래소 청산가는 유지증거금률에 따라 표시 청산가보다 이른 가격에서 발생할 수 있습니다. 본 화면은 기술적 지표 참고용이며 투자 권유가 아닙니다.
@@ -723,8 +817,8 @@
   <div class="tab-pane" id="pane-calc">
     <div class="sub-box">
       <div class="sub-title">
-        <span>🧮 5배 손익 &amp; 청산가 계산기</span>
-        <small>시드 자동 저장</small>
+        <span id="calcTitle">🧮 5배 손익 &amp; 청산가 계산기</span>
+        <small>시드 자동 저장 · 투자 설정과 배율 연동</small>
       </div>
       <div class="seg-row">
         <button class="seg-btn active-long" id="btnCalcLong" type="button" onclick="setCalcDir('LONG')">LONG (상승) 🟢</button>
@@ -736,8 +830,8 @@
           <input class="f-input" type="number" id="cSeed" value="1000" inputmode="decimal" oninput="saveSeedAndCalc()">
         </div>
         <div class="f-group">
-          <label class="f-lbl" for="cLev">레버리지 (배)</label>
-          <input class="f-input" type="number" id="cLev" value="5" min="1" max="50" inputmode="decimal" oninput="calcAll()">
+          <label class="f-lbl" for="cLev">레버리지 (배) <span id="cLevNote">1~20배</span></label>
+          <input class="f-input" type="number" id="cLev" value="5" min="1" max="20" inputmode="decimal" oninput="onCalcLevInput()">
         </div>
       </div>
       <div class="f-grid">
@@ -767,10 +861,11 @@
           <span class="cr-val" id="cNotional">$5,000</span>
         </div>
         <div class="cr-item">
-          <span class="cr-lbl">추정 청산가 (격리)</span>
+          <span class="cr-lbl" id="cLiqLbl">추정 청산가 (격리)</span>
           <span class="cr-val" id="cLiq" style="color:var(--red)">--</span>
         </div>
       </div>
+      <div class="calc-note" id="calcNote" style="display:none"></div>
     </div>
 
     <div class="sub-box">
@@ -794,7 +889,7 @@
           <span class="cr-val" id="dNewAvg" style="color:var(--gold)">--</span>
         </div>
         <div class="cr-item">
-          <span class="cr-lbl">새 추정 청산가</span>
+          <span class="cr-lbl" id="dNewLiqLbl">새 추정 청산가</span>
           <span class="cr-val" id="dNewLiq" style="color:var(--red)">--</span>
         </div>
       </div>
@@ -874,8 +969,8 @@
       <p>최근 14개 봉의 상승 폭과 하락 폭을 비교해 0~100 사이 값으로 나타내는 모멘텀 지표입니다. 일반적으로 <b>70 이상은 과매수</b>, <b>30 이하는 과매도</b>, 50 부근은 중립으로 봅니다. 차트 아래 패널의 파란 선과 상단 카드에서 1시간봉 RSI를 바로 확인할 수 있습니다.</p>
     </div>
     <div class="g-item">
-      <h3><span class="g-num">6</span>ATR×1.5 손절·익절 &amp; 5배 격리 리스크 관리</h3>
-      <p><b>ATR(14)</b>은 최근 14개 봉의 평균 변동 폭입니다. 진입가에서 ATR×1.5를 손절(SL) 거리로, 1배·2배·3배를 차례로 익절(TP1~TP3) 거리로 잡아 손익비를 기계적으로 정하는 방식입니다. 레버리지 5배 격리 포지션에서는 가격이 약 20% 반대로 움직이면 청산될 수 있습니다. 표시되는 손익률은 수수료·펀딩비를 제외한 참고값이며, 실제 청산가는 거래소 유지증거금률에 따라 더 이른 가격에서 발생할 수 있습니다.</p>
+      <h3><span class="g-num">6</span>ATR 손절·익절 &amp; 투자 모드별(현물·선물 격리·교차) 리스크 관리</h3>
+      <p><b>ATR(14)</b>은 최근 14개 봉의 평균 변동 폭입니다. 위 <b>⚙️ 투자 설정</b>에서 <b>현물(1x) · 선물 격리 · 선물 교차</b>와 배율(<b>1~20배</b>)을 고르면 차트의 SL·TP1~3 가격이 그 배율에 맞춰 자동으로 바뀝니다. 현물은 스윙 여유를 살려 <b>ATR×2.0</b>, 선물 1~5배는 <b>ATR×1.5</b>, 6~20배 고배율은 청산 위험을 줄이도록 <b>1.5×√(5÷배율)</b>로 손절 폭을 좁힙니다(10배 ≈ ATR×1.06, 20배 ≈ ATR×0.75). 익절 TP1·TP2·TP3는 손절 폭 기준 1:1·1:2·1:3입니다. 격리 5배는 가격이 약 20% 반대로 움직이면 청산되고, 교차는 계좌 전체 증거금을 공유해 실제 청산가가 달라질 수 있으며, 현물은 숏이 불가해 매수(Long) 기준으로만 계산됩니다. 표시되는 손익률은 수수료·펀딩비를 제외한 참고값이며, 실제 청산가는 거래소 유지증거금률에 따라 더 이른 가격에서 발생할 수 있습니다.</p>
     </div>
     <div class="g-item">
       <h3><span class="g-num">7</span>김치프리미엄 &amp; 펀딩비 — 국내외 온도차</h3>
@@ -891,7 +986,7 @@
     <div class="steps">
       <div class="step"><span class="s-num">1</span><span>차트 위의 <b>15분 · 1시간 · 4시간 · 일봉</b> 버튼으로 시간대를 바꾸고, 칩을 눌러 EMA·볼린저밴드·일봉 MA120·ATR 오버레이를 켜고 끌 수 있습니다.</span></div>
       <div class="step"><span class="s-num">2</span><span>차트를 <b>터치하거나 좌우로 드래그</b>하면 해당 캔들의 시가·고가·저가·종가·거래량과 RSI, EMA, 볼린저밴드 값을 확인할 수 있습니다.</span></div>
-      <div class="step"><span class="s-num">3</span><span><b>5배 계산기</b>로 목표가 손익과 추정 청산가를 계산하고, <b>매매일지</b>로 승률과 누적 손익을 브라우저에 저장해 둘 수 있습니다.</span></div>
+      <div class="step"><span class="s-num">3</span><span><b>⚙️ 투자 설정</b>에서 현물·선물(격리/교차)과 배율(1~20배)을 고르면 차트 SL/TP·플랜·계산기가 한 번에 바뀝니다. <b>계산기</b>로 목표가 손익과 추정 청산가를 계산하고, <b>매매일지</b>로 승률과 누적 손익을 브라우저에 저장해 둘 수 있습니다.</span></div>
       <div class="step"><span class="s-num">4</span><span>상단 <b>📱 앱 설치</b> 버튼으로 홈 화면에 추가하면 주소창 없는 전체 화면 앱처럼 열립니다. (아이폰 사파리: 공유 → 홈 화면에 추가)</span></div>
     </div>
   </section>
@@ -1346,7 +1441,7 @@
     } else if(above && sideways){
       g = '상승 대세지만 좁은 박스권 — 돌파 확인 전까지는 흐름을 지켜보는 구간입니다. 추격 진입은 피하는 편이 일반적입니다.';
     } else if(!above && !sideways){
-      g = '일봉 MA120 아래 역추세 구간 — 변동성은 있으나 큰 추세를 거스르는 자리는 피하고, 짧은 대응만 검토하는 구간입니다. 5배 격리·손절 필수.';
+      g = '일봉 MA120 아래 역추세 구간 — 변동성은 있으나 큰 추세를 거스르는 자리는 피하고, 짧은 대응만 검토하는 구간입니다. ' + (isSpotMode() ? '현물(1x)은 숏 불가 · 신규 매수 관망 권장.' : investLabel() + ' · 손절 필수.');
     } else {
       g = '일봉 MA120 아래 + 좁은 횡보 — 하이브리드 필터상 가장 보수적인 구간(관찰·대기)으로, 신규 진입을 쉬어 가는 것이 원칙입니다.';
     }
@@ -1376,6 +1471,137 @@
     loading: {},
     error: null
   };
+
+  // ═══════════════════════════════════════════════════════════
+  //  Investment Mode & Leverage (현물 / 선물 격리 / 선물 교차 · 1~20x)
+  //  · 기본값: 기존 기준 '격리 5x'
+  //  · 손절 폭: 현물 ATR×2.0 · 선물 1~5배 ATR×1.5 · 6~20배 1.5×√(5÷배율)
+  //  · 익절 TP1~3: 손절 폭 기준 1:1 / 1:2 / 1:3
+  // ═══════════════════════════════════════════════════════════
+  const INVEST = { mode: 'isolated', lev: 5 };
+  const INVEST_KEY = 'btc_invest_cfg';
+  const INVEST_LEV_MIN = 1, INVEST_LEV_MAX = 20;
+
+  function isSpotMode(){ return INVEST.mode === 'spot'; }
+  function effLev(){ return isSpotMode() ? 1 : INVEST.lev; }
+  function investLabel(){
+    if(isSpotMode()) return '현물 1x';
+    return INVEST.lev + 'x ' + (INVEST.mode === 'cross' ? '교차' : '격리');
+  }
+  function investLongLabel(){
+    if(isSpotMode()) return '현물(1x)';
+    return INVEST.lev + '배 ' + (INVEST.mode === 'cross' ? '교차' : '격리');
+  }
+  function fmtMult(m){ return String(Math.round(m * 100) / 100); }
+
+  function atrMultFor(mode, lev){
+    if(mode === 'spot') return 2.0;
+    const l = Math.max(INVEST_LEV_MIN, Math.min(INVEST_LEV_MAX, lev || 1));
+    return l <= 5 ? 1.5 : 1.5 * Math.sqrt(5 / l);
+  }
+  // 현재 모드·배율·차트 데이터 기준 손절 배수(고변동성 구간에서는 청산 거리의 50%를 넘지 않도록 캡)
+  function currentAtrMult(data){
+    if(isSpotMode()) return 2.0;
+    const lev = effLev();
+    let mult = atrMultFor(INVEST.mode, lev);
+    const d = data || CHART.data[CHART.tf];
+    if(d && d.c && d.c.length && d.atr14){
+      const close = d.c[d.c.length - 1];
+      if(close > 0){
+        const atrFrac = d.atr14 / close;
+        const maxFrac = (1 / lev) * 0.5;
+        if(atrFrac > 0 && atrFrac * mult > maxFrac) mult = maxFrac / atrFrac;
+      }
+    }
+    return mult;
+  }
+
+  function saveInvestCfg(){
+    try{ localStorage.setItem(INVEST_KEY, JSON.stringify({ mode: INVEST.mode, lev: INVEST.lev })); }catch(e){}
+  }
+  function loadInvestCfg(){
+    try{
+      const raw = localStorage.getItem(INVEST_KEY);
+      if(!raw) return;
+      const o = JSON.parse(raw);
+      if(o && (o.mode === 'spot' || o.mode === 'isolated' || o.mode === 'cross')) INVEST.mode = o.mode;
+      const l = Math.round(parseFloat(o && o.lev));
+      if(l >= INVEST_LEV_MIN && l <= INVEST_LEV_MAX) INVEST.lev = l;
+    }catch(e){}
+  }
+
+  function updateInvestBadge(){
+    const b = document.getElementById('levBadge');
+    if(b){
+      b.textContent = investLabel();
+      b.className = 'badge-lev mode-' + INVEST.mode;
+    }
+    const cur = document.getElementById('invCur');
+    if(cur){
+      cur.textContent = isSpotMode() ? '현물(1x) · 배율 없음' : '선물(' + (INVEST.mode === 'cross' ? '교차' : '격리') + ') · ' + INVEST.lev + 'x';
+      cur.className = 'inv-cur mode-' + INVEST.mode;
+    }
+    const tab = document.getElementById('tabLevels');
+    if(tab) tab.textContent = '🎯 ' + (isSpotMode() ? '현물' : INVEST.lev + '배') + ' 플랜';
+  }
+
+  function syncInvestControls(){
+    const panel = document.getElementById('invPanel');
+    if(panel) panel.classList.toggle('spot', isSpotMode());
+    document.querySelectorAll('.inv-mode-btn').forEach(function(b){
+      b.classList.toggle('active', b.getAttribute('data-mode') === INVEST.mode);
+    });
+    const range = document.getElementById('invLevRange');
+    if(range){ range.value = isSpotMode() ? 1 : INVEST.lev; range.disabled = isSpotMode(); }
+    const val = document.getElementById('invLevVal');
+    if(val) val.textContent = (isSpotMode() ? 1 : INVEST.lev) + 'x';
+    document.querySelectorAll('.inv-chip').forEach(function(b){
+      b.classList.toggle('active', !isSpotMode() && Math.round(parseFloat(b.getAttribute('data-lev'))) === INVEST.lev);
+    });
+    const hint = document.getElementById('invHint');
+    if(hint){
+      const m = fmtMult(currentAtrMult());
+      if(isSpotMode()){
+        hint.innerHTML = '현물(1x) 스윙 기준 <b>손절 폭 ATR×' + m + '</b> · 숏 불가(매수 기준) · 청산가 없음' +
+          (HYBRID.above_ma120 === false ? ' · <b>일봉 MA120 아래 → 신규 매수 관망</b>' : '');
+      } else {
+        hint.innerHTML = '<b>' + investLongLabel() + '</b> · 손절 폭 <b>ATR×' + m + '</b> · 익절 TP1~3 1:1 / 1:2 / 1:3' +
+          (INVEST.lev >= 6 ? ' · 고배율 보정 √(5/배율)' : '');
+      }
+    }
+  }
+
+  function refreshInvestViews(){
+    updateInvestBadge();
+    syncInvestControls();
+    syncCalcForInvest();
+    renderLevels();
+    updateAtrPlan();
+    renderHybridBanner();
+    scheduleDraw();
+  }
+
+  function setInvestMode(mode){
+    if(mode !== 'spot' && mode !== 'isolated' && mode !== 'cross') return;
+    if(INVEST.mode === mode) return;
+    INVEST.mode = mode;
+    if(mode === 'spot'){ calcDir = 'LONG'; applyCalcDirUI(); } // 현물은 매수(Long)만 가능
+    saveInvestCfg();
+    refreshInvestViews();
+  }
+  window.setInvestMode = setInvestMode;
+
+  function setInvestLev(v){
+    if(isSpotMode()) return; // 현물은 1x 고정
+    let l = Math.round(parseFloat(v));
+    if(!(l >= INVEST_LEV_MIN)) l = INVEST_LEV_MIN;
+    if(l > INVEST_LEV_MAX) l = INVEST_LEV_MAX;
+    if(l === INVEST.lev){ syncInvestControls(); return; }
+    INVEST.lev = l;
+    saveInvestCfg();
+    refreshInvestViews();
+  }
+  window.setInvestLev = setInvestLev;
 
   function roundRectPath(ctx, x, y, w, h, r){
     r = Math.min(r, w / 2, h / 2);
@@ -1411,15 +1637,23 @@
     const close = data.c[n - 1];
     const atr = data.atr14;
     if(!close || !atr) return null;
-    const longBias = HYBRID.above_ma120 !== false; // MA120 위(또는 미확인) → 롱 기준, 아래 → 숏 기준
-    const d = atr * 1.5;
+    const spot = isSpotMode();
+    const lev = effLev();
+    const mult = currentAtrMult(data);
+    // 현물은 숏 불가 → 항상 매수(Long) 기준. 선물은 일봉 MA120 위(또는 미확인) → 롱, 아래 → 숏 기준
+    const longBias = spot ? true : (HYBRID.above_ma120 !== false);
+    const d = atr * mult;
     const sign = longBias ? 1 : -1;
+    const liq = spot ? null : (longBias ? close * (1 - 1 / lev) : close * (1 + 1 / lev));
     return {
+      mode: INVEST.mode, spot: spot, cross: INVEST.mode === 'cross', lev: lev, mult: mult,
       long: longBias, atr: atr, entry: close,
       sl: close - sign * d,
       tp1: close + sign * d,
       tp2: close + sign * d * 2,
-      tp3: close + sign * d * 3
+      tp3: close + sign * d * 3,
+      liq: liq,
+      spotWatch: spot && HYBRID.above_ma120 === false
     };
   }
 
@@ -1569,21 +1803,34 @@
     el.style.display = 'block';
     const dirTxt = plan.long ? '롱(LONG) 기준' : '숏(SHORT) 기준';
     const dirSrc = HYBRID.above_ma120 === false ? '일봉 MA120 아래' : '일봉 MA120 위';
-    const lev = 5;
+    const lev = plan.lev;
     const roi = function(p){
       const move = p / plan.entry - 1;
       const signed = plan.long ? move : -move;
       const v = signed * lev * 100;
       return (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
     };
+    const m = fmtMult(plan.mult);
+    let liqHtml;
+    if(plan.spot){
+      liqHtml = '<div class="l-sub">현물(' + lev + 'x) · 청산가 없음 · 숏 불가(매수 기준)' +
+        (plan.spotWatch ? ' · <span class="l-warn">⚠️ 일봉 MA120 아래 — 신규 매수는 관망 권장</span>' : '') + '</div>';
+    } else if(plan.cross){
+      liqHtml = '<div class="l-sub">참고 <span class="l-liq">청산가 ' + fmtNum(plan.liq, 1) + '</span> (진입 대비 ' +
+        ((plan.liq / plan.entry - 1) * 100).toFixed(1) + '%) · 교차는 계좌 전체 증거금을 공유해 실제 청산가는 계좌 잔고·타 포지션에 따라 달라집니다</div>';
+    } else {
+      liqHtml = '<div class="l-sub">참고 <span class="l-liq">청산가 ' + fmtNum(plan.liq, 1) + '</span> (진입 대비 ' +
+        ((plan.liq / plan.entry - 1) * 100).toFixed(1) + '% · ' + lev + '배 격리)</div>';
+    }
     el.innerHTML =
       '<div><b>ATR 손절/익절 플랜</b> · ' + TF_LABEL[CHART.tf] + ' ATR(14) ' + fmtNum(plan.atr, 2) +
-      ' · ' + dirSrc + ' → ' + dirTxt + ' · 5배 격리 손익률</div>' +
+      ' · ATR×' + m + ' · ' + investLongLabel() + ' · ' + dirSrc + ' → ' + dirTxt + ' · ' + (plan.spot ? '현물 손익률' : lev + '배 손익률') + '</div>' +
       '<div>진입 <b>' + fmtNum(plan.entry, 1) + '</b> · ' +
       '<span class="l-sl">SL ' + fmtNum(plan.sl, 1) + ' (' + roi(plan.sl) + ')</span> · ' +
       '<span class="l-tp">TP1 ' + fmtNum(plan.tp1, 1) + ' (' + roi(plan.tp1) + ')</span> · ' +
       '<span class="l-tp">TP2 ' + fmtNum(plan.tp2, 1) + ' (' + roi(plan.tp2) + ')</span> · ' +
-      '<span class="l-tp">TP3 ' + fmtNum(plan.tp3, 1) + ' (' + roi(plan.tp3) + ')</span></div>';
+      '<span class="l-tp">TP3 ' + fmtNum(plan.tp3, 1) + ' (' + roi(plan.tp3) + ')</span></div>' +
+      liqHtml;
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -1808,6 +2055,7 @@
 
     if(atrPlan){
       drawLevel(atrPlan.sl, 'SL', C_DOWN, 'left');
+      if(atrPlan.liq !== null && atrPlan.liq !== undefined) drawLevel(atrPlan.liq, '청산', '#FF9F43', 'left');
       drawLevel(atrPlan.tp1, 'TP1', C_UP, 'right');
       drawLevel(atrPlan.tp2, 'TP2', C_UP, 'right');
       drawLevel(atrPlan.tp3, 'TP3', C_UP, 'right');
@@ -2223,34 +2471,56 @@
   function renderLevels(){
     const el = document.getElementById('levelsList');
     const biasEl = document.getElementById('levelsBias');
+    const titleEl = document.getElementById('levelsTitle');
+    const noteEl = document.getElementById('levelsNote');
     if(!el) return;
     const data = CHART.data['1h'];
     const plan = computeAtrPlan(data);
+    if(titleEl) titleEl.textContent = investLongLabel() + ' 레벨 계획';
     if(!plan){
       el.innerHTML = '<div style="text-align:center;padding:12px;color:var(--text-muted)">데이터를 불러오는 중…</div>';
+      if(noteEl) noteEl.style.display = 'none';
       return;
     }
-    const entry = plan.entry, long = plan.long;
+    const entry = plan.entry, long = plan.long, lev = plan.lev;
     const roiOf = function(p){
-      return (long ? (p - entry) / entry : (entry - p) / entry) * 5 * 100;
+      return (long ? (p - entry) / entry : (entry - p) / entry) * lev * 100;
     };
-    const liq = long ? entry * (1 - 1 / 5) : entry * (1 + 1 / 5);
     const dirSrc = HYBRID.above_ma120 === false ? '일봉 MA120 아래' : '일봉 MA120 위';
-    if(biasEl) biasEl.textContent = '1시간봉 ATR×1.5 · ' + (long ? '롱' : '숏') + ' 기준 (' + dirSrc + ')';
+    const m = fmtMult(plan.mult);
+    if(biasEl) biasEl.textContent = '1시간봉 ATR×' + m + ' · ' + (long ? '롱' : '숏') + ' 기준 (' + dirSrc + ')';
     const items = [
       { name: '진입가 (최신 종가 기준)', target: entry, roi: 0, tag: 'tag-watch' },
-      { name: '손절가 SL (ATR×1.5)', target: plan.sl, roi: roiOf(plan.sl), tag: 'tag-short' },
-      { name: '익절1 TP1 (ATR×1.5)', target: plan.tp1, roi: roiOf(plan.tp1), tag: 'tag-long' },
-      { name: '익절2 TP2 (ATR×3.0)', target: plan.tp2, roi: roiOf(plan.tp2), tag: 'tag-long' },
-      { name: '익절3 TP3 (ATR×4.5)', target: plan.tp3, roi: roiOf(plan.tp3), tag: 'tag-long' },
-      { name: '5배 격리 참고 청산가', target: liq, roi: -100, tag: 'tag-short' }
+      { name: '손절가 SL (ATR×' + m + ')', target: plan.sl, roi: roiOf(plan.sl), tag: 'tag-short' },
+      { name: '익절1 TP1 (ATR×' + m + ' · 1R)', target: plan.tp1, roi: roiOf(plan.tp1), tag: 'tag-long' },
+      { name: '익절2 TP2 (ATR×' + fmtMult(plan.mult * 2) + ' · 2R)', target: plan.tp2, roi: roiOf(plan.tp2), tag: 'tag-long' },
+      { name: '익절3 TP3 (ATR×' + fmtMult(plan.mult * 3) + ' · 3R)', target: plan.tp3, roi: roiOf(plan.tp3), tag: 'tag-long' }
     ];
+    if(!plan.spot){
+      items.push({ name: lev + '배 ' + (plan.cross ? '교차' : '격리') + ' 참고 청산가', target: plan.liq, roi: -100, tag: 'tag-short' });
+    }
     el.innerHTML = items.map(function(it){
       const roiStr = (it.roi > 0 ? '+' : '') + it.roi.toFixed(1) + '%';
       return '<div class="lvl-row"><div class="lvl-left"><span class="lvl-name">' + it.name + '</span></div>' +
         '<div style="text-align:right"><span class="lvl-target">' + fmtPrice(it.target) + '</span> ' +
         '<span class="lvl-roi ' + it.tag + '">' + roiStr + '</span></div></div>';
     }).join('');
+    if(noteEl){
+      let html = '', warn = false;
+      if(plan.spot){
+        warn = !!plan.spotWatch;
+        html = '현물(' + lev + 'x)은 숏 포지션이 불가해 <b>매수(Long) 기준</b>으로 계산합니다. 청산가는 없습니다.' +
+          (plan.spotWatch ? '<br>⚠️ 현재 일봉 MA120 아래(역추세) 구간 — 신규 매수는 <b>관망</b>을 권장합니다.' : '');
+      } else if(plan.cross){
+        warn = true;
+        html = '⚠️ 교차 모드는 계좌 전체 증거금을 공유합니다. 표시된 청산가는 같은 배율의 격리 기준 참고값이며, 실제 청산가는 계좌 잔고와 다른 포지션에 따라 달라집니다.';
+      } else {
+        html = '표시된 손익률은 수수료·펀딩비를 제외한 참고값입니다. 실제 청산가는 거래소 유지증거금률에 따라 더 이른 가격에서 발생할 수 있습니다.';
+      }
+      noteEl.className = 'lvl-note' + (warn ? ' warn' : '');
+      noteEl.innerHTML = html;
+      noteEl.style.display = 'block';
+    }
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -2328,10 +2598,17 @@
   // ═══════════════════════════════════════════════════════════
   //  Calculator Functions
   // ═══════════════════════════════════════════════════════════
+  function applyCalcDirUI(){
+    const bL = document.getElementById('btnCalcLong');
+    const bS = document.getElementById('btnCalcShort');
+    if(bL) bL.className = 'seg-btn ' + (calcDir === 'LONG' ? 'active-long' : '');
+    if(bS) bS.className = 'seg-btn ' + (calcDir === 'SHORT' ? 'active-short' : '');
+  }
+
   function setCalcDir(dir){
+    if(isSpotMode() && dir === 'SHORT') return; // 현물은 숏 불가
     calcDir = dir;
-    document.getElementById('btnCalcLong').className = 'seg-btn ' + (dir === 'LONG' ? 'active-long' : '');
-    document.getElementById('btnCalcShort').className = 'seg-btn ' + (dir === 'SHORT' ? 'active-short' : '');
+    applyCalcDirUI();
     calcAll();
   }
   window.setCalcDir = setCalcDir;
@@ -2351,9 +2628,66 @@
   }
   window.saveSeedAndCalc = saveSeedAndCalc;
 
+  // 계산기 레버리지 입력 → 투자 설정과 양방향 동기화(선물 모드, 1~20배)
+  function onCalcLevInput(){
+    const el = document.getElementById('cLev');
+    if(!el || isSpotMode()) return;
+    const raw = parseFloat(el.value);
+    if(isNaN(raw)) return;
+    const v = Math.max(INVEST_LEV_MIN, Math.min(INVEST_LEV_MAX, Math.round(raw)));
+    if(v !== raw) el.value = String(v);
+    if(v !== INVEST.lev){
+      INVEST.lev = v;
+      saveInvestCfg();
+      refreshInvestViews();
+    } else {
+      calcAll();
+    }
+  }
+  window.onCalcLevInput = onCalcLevInput;
+
+  // 투자 설정(현물/격리/교차·배율) → 계산기 탭 입력값·라벨 동기화
+  function syncCalcForInvest(){
+    const spot = isSpotMode();
+    const cLevEl = document.getElementById('cLev');
+    if(cLevEl){
+      cLevEl.value = String(effLev());
+      cLevEl.disabled = spot;
+      cLevEl.title = spot ? '현물은 배율 1x 고정입니다' : '투자 설정과 연동 (1~20배)';
+    }
+    const levNote = document.getElementById('cLevNote');
+    if(levNote) levNote.textContent = spot ? '현물 1x 고정' : '투자 설정과 연동';
+    const bS = document.getElementById('btnCalcShort');
+    if(bS) bS.disabled = spot;
+    if(spot) applyCalcDirUI();
+    const titleEl = document.getElementById('calcTitle');
+    if(titleEl) titleEl.textContent = spot ? '🧮 현물(1x) 손익 계산기' : '🧮 ' + investLongLabel() + ' 손익 & 청산가 계산기';
+    const cLiqLbl = document.getElementById('cLiqLbl');
+    if(cLiqLbl) cLiqLbl.textContent = spot ? '청산가 (현물)' : (INVEST.mode === 'cross' ? '추정 청산가 (교차·참고)' : '추정 청산가 (격리)');
+    const dLiqLbl = document.getElementById('dNewLiqLbl');
+    if(dLiqLbl) dLiqLbl.textContent = spot ? '새 청산가 (현물)' : (INVEST.mode === 'cross' ? '새 추정 청산가 (교차·참고)' : '새 추정 청산가');
+    const noteEl = document.getElementById('calcNote');
+    if(noteEl){
+      if(spot){
+        noteEl.className = 'calc-note';
+        noteEl.innerHTML = '현물(1x)은 레버리지·청산이 없고, 숏 포지션은 불가합니다. 가격 변동만큼 손익이 발생합니다.';
+        noteEl.style.display = 'block';
+      } else if(INVEST.mode === 'cross'){
+        noteEl.className = 'calc-note warn';
+        noteEl.innerHTML = '⚠️ 교차는 계좌 전체 증거금을 공유합니다. 청산가는 같은 배율의 격리 기준 참고값이며, 실제 청산가는 계좌 잔고·다른 포지션에 따라 달라집니다.';
+        noteEl.style.display = 'block';
+      } else {
+        noteEl.style.display = 'none';
+      }
+    }
+    calcAll();
+  }
+
   function calcAll(){
     const seed = parseFloat(document.getElementById('cSeed').value) || 0;
-    const lev = Math.max(1, parseFloat(document.getElementById('cLev').value) || 5);
+    const spot = isSpotMode();
+    const rawLev = parseFloat(document.getElementById('cLev').value);
+    const lev = spot ? 1 : Math.max(INVEST_LEV_MIN, Math.min(INVEST_LEV_MAX, rawLev || INVEST.lev));
     const entry = parseFloat(document.getElementById('cEntry').value) || 0;
     const target = parseFloat(document.getElementById('cTarget').value) || 0;
     if(entry <= 0 || seed <= 0) return;
@@ -2361,8 +2695,15 @@
     const notional = seed * lev;
     document.getElementById('cNotional').textContent = '$' + Math.round(notional).toLocaleString('en-US');
 
-    const liq = calcDir === 'LONG' ? entry * (1 - 1 / lev) : entry * (1 + 1 / lev);
-    document.getElementById('cLiq').textContent = fmtPrice(liq);
+    const liqEl = document.getElementById('cLiq');
+    if(spot){
+      liqEl.textContent = '없음 (현물)';
+      liqEl.style.color = 'var(--text-muted)';
+    } else {
+      const liq = calcDir === 'LONG' ? entry * (1 - 1 / lev) : entry * (1 + 1 / lev);
+      liqEl.textContent = fmtPrice(liq);
+      liqEl.style.color = 'var(--red)';
+    }
 
     if(target > 0){
       const diff = calcDir === 'LONG' ? (target - entry) / entry : (entry - target) / entry;
@@ -2380,16 +2721,25 @@
     // DCA calculation
     const dEntry = parseFloat(document.getElementById('dEntry').value) || 0;
     const dSeed = parseFloat(document.getElementById('dSeed').value) || 0;
+    const dAvgEl = document.getElementById('dNewAvg');
+    const dLiqEl = document.getElementById('dNewLiq');
     if(dEntry > 0 && dSeed > 0){
       const qty1 = (seed * lev) / entry;
       const qty2 = (dSeed * lev) / dEntry;
       const newAvg = ((seed + dSeed) * lev) / (qty1 + qty2);
-      const newLiq = calcDir === 'LONG' ? newAvg * (1 - 1 / lev) : newAvg * (1 + 1 / lev);
-      document.getElementById('dNewAvg').textContent = fmtPrice(newAvg);
-      document.getElementById('dNewLiq').textContent = fmtPrice(newLiq);
+      dAvgEl.textContent = fmtPrice(newAvg);
+      if(spot){
+        dLiqEl.textContent = '없음 (현물)';
+        dLiqEl.style.color = 'var(--text-muted)';
+      } else {
+        const newLiq = calcDir === 'LONG' ? newAvg * (1 - 1 / lev) : newAvg * (1 + 1 / lev);
+        dLiqEl.textContent = fmtPrice(newLiq);
+        dLiqEl.style.color = 'var(--red)';
+      }
     } else {
-      document.getElementById('dNewAvg').textContent = '--';
-      document.getElementById('dNewLiq').textContent = '--';
+      dAvgEl.textContent = '--';
+      dLiqEl.textContent = '--';
+      dLiqEl.style.color = 'var(--red)';
     }
   }
   window.calcAll = calcAll;
@@ -2658,6 +3008,11 @@
     const savedSeed = localStorage.getItem('btc_calc_seed');
     if(savedSeed) document.getElementById('cSeed').value = savedSeed;
   }catch(e){}
+  loadInvestCfg();
+  applyCalcDirUI();
+  updateInvestBadge();
+  syncInvestControls();
+  syncCalcForInvest();
   loadJournal();
   initChartEvents();
   initAds();
@@ -2665,6 +3020,7 @@
   renderHybridBanner();
   updateReadout();
   updateAtrPlan();
+  renderLevels();
   renderTfTable();
   scheduleDraw();
   loadAll();
@@ -2692,7 +3048,14 @@
   // Debug hook for automated verification
   window.__btcApp = {
     getState: function(){
-      return { LIVE: LIVE, HEAT: HEAT, HYBRID: HYBRID, TFINFO: TFINFO, tf: CHART.tf, hasData: !!(CHART.data[CHART.tf] && CHART.data[CHART.tf].c), geo: CHART.geo, error: CHART.error, loading: Object.assign({}, CHART.loading) };
+      const badgeEl = document.getElementById('levBadge');
+      return {
+        LIVE: LIVE, HEAT: HEAT, HYBRID: HYBRID, TFINFO: TFINFO, tf: CHART.tf,
+        hasData: !!(CHART.data[CHART.tf] && CHART.data[CHART.tf].c), geo: CHART.geo, error: CHART.error, loading: Object.assign({}, CHART.loading),
+        invest: { mode: INVEST.mode, lev: INVEST.lev, effLev: effLev(), mult: currentAtrMult(), label: investLabel(), badge: badgeEl ? badgeEl.textContent : null },
+        plan: computeAtrPlan(CHART.data[CHART.tf]),
+        plan1h: computeAtrPlan(CHART.data['1h'])
+      };
     }
   };
 })();
