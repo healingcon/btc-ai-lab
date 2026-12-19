@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://healingcon.github.io/btc-ai-lab/hybrid-chart/sitemap.xml
