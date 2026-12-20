@@ -8,6 +8,7 @@
 
 ## 주요 기능
 
+- **실시간 시세 (WebSocket)**: 화면이 보이는 동안 Binance WebSocket(`btcusdt@miniTicker` + 현재 타임프레임 `kline` 스트림)으로 현재가·24h 변동률·김프·진행 중 캔들·ATR 손절/익절 플랜을 약 0.5초 스로틀로 갱신합니다. 상단 시세 카드에 연결 상태(LIVE / 5초 갱신 / 재연결)가 표시됩니다. Binance WS가 실패·차단되면 `data-stream.binance.vision` → OKX WebSocket(`BTC-USDT` tickers) → 4초 간격 REST 폴링 순으로 자동 폴백하고, 45초마다 Binance WS 재연결을 시도합니다.
 - **인터랙티브 캔들 차트** (Canvas): 15분 / 1시간 / 4시간 / 일봉, EMA 20·60, 볼린저밴드(20, 2), 일봉 MA120 기준선, 투자 설정(현물·선물 격리·교차, 1~20배)에 연동되는 ATR 손절/익절선(SL·TP1~3·참고 청산가), RSI(14), 터치·드래그 크로스헤어
 - **투자 설정(현물 1x / 선물·격리 / 선물·교차 · 1~20x 배율)**: 상단 배지·차트 SL/TP·플랜 탭·계산기가 함께 연동됩니다. 손절 폭은 현물 ATR×2.0, 선물 1~5배 ATR×1.5, 6~20배 1.5×√(5÷배율)(10배 ≈ ×1.06, 20배 ≈ ×0.75)이고 익절 TP1~3은 1:1/1:2/1:3입니다. 선택값은 localStorage(`btc_invest_cfg`)에 저장되며 기본값은 `격리 5x`입니다.
 - **하이브리드 필터 배너**: 일봉 MA120 대세선(현재가 위치·괴리율) + 24시간 변동폭 3% 횡보장 필터
@@ -22,6 +23,9 @@
 
 | 용도 | API |
 |---|---|
+| 실시간 시세 (1차) | WebSocket `wss://stream.binance.com:9443` (`:443`, `wss://data-stream.binance.vision` 순 폴백) — `btcusdt@miniTicker` + `btcusdt@kline_{1h,tf}` |
+| 실시간 시세 (2차 폴백) | WebSocket `wss://ws.okx.com:8443/ws/v5/public` (`:443` 폴백) — `tickers` 채널 `BTC-USDT` |
+| 실시간 시세 (최종 폴백) | WS 불가 시 4초 간격 REST 폴링 (`/ticker/24hr` → OKX `/market/ticker`) |
 | 캔들·24h 시세 | `https://data-api.binance.vision/api/v3` (실패 시 `api.binance.com`, `api1.binance.com` → 그래도 실패하면 OKX `BTC-USDT` 캔들·시세로 자동 폴백) |
 | 김치프리미엄 | `https://api.upbit.com/v1/ticker?markets=KRW-BTC` |
 | 환율 | `https://open.er-api.com/v6/latest/USD` |

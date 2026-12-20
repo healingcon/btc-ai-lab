@@ -3,7 +3,7 @@
  * · index.html 등은 네트워크 우선(최신 반영) + 오프라인 시 캐시 폴백.
  * · 화면 파일을 고칠 때는 아래 CACHE_VERSION을 올려 주세요.
  */
-const CACHE_VERSION = 'btc-hybrid-chart-v2';
+const CACHE_VERSION = 'btc-hybrid-chart-v3';
 const SHELL = [
   './',
   './index.html',

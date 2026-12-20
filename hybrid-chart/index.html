@@ -170,8 +170,27 @@
     margin-bottom:12px;
   }
   .hero-sub{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-muted);gap:8px}
+  .hero-src{display:inline-flex;align-items:center;gap:6px;min-width:0}
+  .hero-src-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .live-pill{
+    display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;
+    font-size:10px;font-weight:800;letter-spacing:.04em;line-height:1;
+    padding:3px 6px;border-radius:999px;border:1px solid var(--line);background:var(--card-sub);color:var(--text-muted);
+    white-space:nowrap;transition:color .2s,border-color .2s,background .2s;
+  }
+  .live-pill .live-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 6px;display:inline-block}
+  .live-pill[data-state="live"]{color:var(--green);border-color:rgba(0,230,138,0.45);background:var(--green-bg)}
+  .live-pill[data-state="live"] .live-dot{animation:livePulse 1.3s ease-in-out infinite}
+  .live-pill[data-state="okx"]{color:var(--cyan);border-color:rgba(34,211,238,0.45);background:rgba(34,211,238,0.10)}
+  .live-pill[data-state="okx"] .live-dot{animation:livePulse 1.3s ease-in-out infinite}
+  .live-pill[data-state="poll"]{color:var(--gold);border-color:rgba(255,184,0,0.45);background:var(--gold-bg)}
+  .live-pill[data-state="offline"]{color:var(--red);border-color:rgba(255,82,82,0.45);background:var(--red-bg)}
+  @keyframes livePulse{0%,100%{opacity:1}50%{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){.live-pill .live-dot{animation:none !important}}
   .hero-price-row{display:flex;align-items:baseline;gap:10px;margin-top:6px;flex-wrap:wrap}
-  .hero-price{font-size:32px;font-weight:900;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
+  .hero-price{font-size:32px;font-weight:900;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;transition:color .3s}
+  .hero-price.tick-up{color:var(--green)}
+  .hero-price.tick-down{color:var(--red)}
   .hero-change{
     font-size:14px;font-weight:800;padding:4px 9px;border-radius:8px;
     display:inline-flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums;
@@ -607,7 +626,10 @@
   <!-- Hero Section -->
   <section class="hero" aria-label="BTC 현재 시세">
     <div class="hero-sub">
-      <span>Binance BTCUSDT 실시간 시세</span>
+      <span class="hero-src">
+        <span class="live-pill" id="liveStatus" data-state="connecting" role="status" aria-live="polite"><i class="live-dot"></i><span id="liveStatusText">연결 중</span></span>
+        <span class="hero-src-name" id="liveSourceName">Binance BTCUSDT</span>
+      </span>
       <span id="updateTime">업데이트: --:--:--</span>
     </div>
     <div class="hero-price-row">
@@ -1216,6 +1238,462 @@
   }
 
   // ═══════════════════════════════════════════════════════════
+  //  Realtime engine — Binance WS → OKX WS → 4초 REST 폴링
+  //  · 화면이 보이는 동안(visibility)만 소켓을 유지하고, 숨겨지면 정리합니다.
+  //  · 가격 틱은 약 0.5초 스로틀로 가볍게(현재가·캔들·ATR 플랜),
+  //    무거운 패널(시황 요약·카드·배너·레벨 목록)은 약 1.1초 간격으로 갱신합니다.
+  // ═══════════════════════════════════════════════════════════
+  const BINANCE_WS_BASES = [
+    'wss://stream.binance.com:9443',
+    'wss://stream.binance.com:443',
+    'wss://data-stream.binance.vision'
+  ];
+  const OKX_WS_URLS = [
+    'wss://ws.okx.com:8443/ws/v5/public',
+    'wss://ws.okx.com/ws/v5/public'
+  ];
+  const RT_LIGHT_MS = 500;     // 현재가·캔들·ATR 플랜 반영 간격
+  const RT_HEAVY_MS = 1100;    // 시황 요약·카드·배너·레벨 목록 갱신 간격
+  const RT_POLL_MS = 4000;     // WS 완전 실패 시 빠른 REST 폴링 간격
+  const RT_WS_TIMEOUT_MS = 4000;
+  const RT_UPGRADE_MS = 45000; // REST 폴백 중 Binance WS 재시도 간격
+
+  const RT = {
+    mode: 'connecting',      // 'binance-ws' | 'okx-ws' | 'rest-poll' | 'connecting' | 'offline'
+    ws: null,
+    wsKind: null,
+    wsItem: null,
+    wsGen: 0,
+    wsPlan: null,
+    wsPlanIdx: 0,
+    wsLastGood: null,
+    lastMsgAt: 0,
+    ticks: 0,
+    connectTimer: null,
+    pollTimer: null,
+    watchTimer: null,
+    upgradeTimer: null,
+    flushTimer: null,
+    heavyTimer: null,
+    tickFlashTimer: null,
+    lastLightAt: 0,
+    lastHeavyAt: 0,
+    forceNext: false,
+    pendingPrice: null,
+    pendingKlines: {},
+    lastPriceShown: null,
+    lastError: null
+  };
+
+  function tfMs(tf){ return tf === '15m' ? 900000 : tf === '4h' ? 14400000 : tf === '1d' ? 86400000 : 3600000; }
+
+  function setLiveStatus(){
+    const pill = document.getElementById('liveStatus');
+    const txt = document.getElementById('liveStatusText');
+    const states = {
+      'binance-ws': ['live', 'LIVE'],
+      'okx-ws': ['okx', 'LIVE'],
+      'rest-poll': ['poll', '5초 갱신'],
+      'connecting': ['connecting', '연결 중'],
+      'offline': ['offline', '재연결']
+    };
+    const m = states[RT.mode] || states.connecting;
+    if(pill && pill.getAttribute('data-state') !== m[0]) pill.setAttribute('data-state', m[0]);
+    if(txt && txt.textContent !== m[1]) txt.textContent = m[1];
+    const src = document.getElementById('liveSourceName');
+    if(src){
+      let name = 'Binance BTCUSDT';
+      if(RT.mode === 'okx-ws') name = 'OKX BTC-USDT';
+      else if(RT.mode === 'rest-poll') name = 'REST 4초';
+      else if(RT.mode === 'offline') name = '연결 재시도';
+      if(src.textContent !== name) src.textContent = name;
+    }
+  }
+
+  // ── 진행 중인 마지막 캔들 갱신 ─────────────────────────────
+  function rebuildTfFromRaw(tf, raw){
+    let payload;
+    try{ payload = buildKlinePayload(tf, raw); }catch(e){ return; }
+    CHART.data[tf] = payload;
+    TFINFO[tf] = buildTfInfo(payload);
+    if(tf === '1d') DAILY.closes = payload._rawCloses.slice();
+    computeHybrid();
+  }
+
+  function applyLiveKline(tf, k){
+    const raw = CHART.raw[tf];
+    if(!raw || !raw.length || !k) return false;
+    const tSec = Math.floor((+k.t) / 1000);
+    const o = +k.o, h = +k.h, l = +k.l, c = +k.c, v = +k.v;
+    if(!(c > 0) || !isFinite(tSec)) return false;
+    const last = raw[raw.length - 1];
+    const lastT = Math.floor(+last[0] / 1000);
+    if(tSec === lastT){
+      raw[raw.length - 1] = [last[0], o, h, l, c, v, last[6]];
+    } else if(tSec > lastT){
+      raw.push([tSec * 1000, o, h, l, c, v, tSec * 1000 + 1]);
+      const lim = KLINE_LIMITS[tf] || 200;
+      while(raw.length > lim) raw.shift();
+    } else {
+      return false;
+    }
+    rebuildTfFromRaw(tf, raw);
+    return true;
+  }
+
+  function patchLastCandle(tf, price, tsMs, vol){
+    if(!(price > 0)) return;
+    const raw = CHART.raw[tf];
+    const ms = tfMs(tf);
+    const nowMs = tsMs || Date.now();
+    if(raw && raw.length){
+      const bucketSec = Math.floor(nowMs / ms) * (ms / 1000);
+      const last = raw[raw.length - 1];
+      const lastT = Math.floor(+last[0] / 1000);
+      if(bucketSec > lastT && (nowMs % ms) > 1500){
+        raw.push([bucketSec * 1000, price, price, price, price, 0, bucketSec * 1000 + 1]);
+        const lim = KLINE_LIMITS[tf] || 200;
+        while(raw.length > lim) raw.shift();
+      } else if(bucketSec < lastT){
+        return;
+      }
+      const row = raw[raw.length - 1];
+      const o = +row[1];
+      const h = Math.max(+row[2], price);
+      const l = Math.min(+row[3], price);
+      const v = Math.max(0, +row[5] || 0);
+      raw[raw.length - 1] = [row[0], o, h, l, price, v, row[6]];
+      rebuildTfFromRaw(tf, raw);
+    } else if(CHART.data[tf] && CHART.data[tf].c && CHART.data[tf].c.length){
+      const d = CHART.data[tf];
+      const n = d.c.length - 1;
+      const p = round(price, 2);
+      d.c[n] = p;
+      if(p > d.h[n]) d.h[n] = p;
+      if(p < d.l[n]) d.l[n] = p;
+      TFINFO[tf] = buildTfInfo(d);
+    }
+  }
+
+  function applyPendingCandles(){
+    const klines = RT.pendingKlines;
+    RT.pendingKlines = {};
+    let appliedActive = false;
+    for(const tf in klines){
+      if(!Object.prototype.hasOwnProperty.call(klines, tf)) continue;
+      if(applyLiveKline(tf, klines[tf]) && tf === CHART.tf) appliedActive = true;
+    }
+    const pp = RT.pendingPrice;
+    RT.pendingPrice = null;
+    if(pp && !appliedActive) patchLastCandle(CHART.tf, pp.price, pp.ts, pp.vol);
+  }
+
+  // ── 실시간 시세 반영 ──────────────────────────────────────
+  function applyLivePrice(price, opt){
+    opt = opt || {};
+    if(!(price > 0) || isNaN(price)) return false;
+    const prev = LIVE.price;
+    LIVE.price = round(price, 2);
+    if(opt.change !== undefined && opt.change !== null && !isNaN(opt.change)) LIVE.change = round(opt.change, 2);
+    if(opt.high > 0) LIVE.high = round(opt.high, 2);
+    if(opt.low > 0) LIVE.low = round(opt.low, 2);
+    if(opt.volume > 0) LIVE.volume = round(opt.volume, 2);
+    LIVE.updated_at = kstNowParts().time;
+    latestLivePrice = LIVE.price;
+    RT.ticks++;
+    RT.lastMsgAt = Date.now();
+    if(!opt.noCandlePatch){
+      RT.pendingPrice = { price: LIVE.price, ts: opt.ts || Date.now(), vol: opt.volume || null };
+    }
+    scheduleLiveRender();
+    return true;
+  }
+
+  function handleBinanceMessage(msg){
+    if(!msg) return;
+    const d = msg.data || msg;
+    const stream = msg.stream || '';
+    if(!d || typeof d !== 'object') return;
+    if(d.e === '24hrMiniTicker' || d.e === '24hrTicker'){
+      const last = parseFloat(d.c), open = parseFloat(d.o);
+      if(!(last > 0)) return;
+      applyLivePrice(last, {
+        change: open > 0 ? (last / open - 1) * 100 : null,
+        high: parseFloat(d.h) || null,
+        low: parseFloat(d.l) || null,
+        volume: parseFloat(d.v) || null,
+        ts: d.E || Date.now()
+      });
+    } else if(d.e === 'kline' && d.k){
+      const tf = d.k.i || (stream.indexOf('@kline_') >= 0 ? stream.split('@kline_')[1] : null);
+      if(!tf || (tf !== CHART.tf && tf !== '1h')) return;
+      const c = parseFloat(d.k.c);
+      if(!(c > 0)) return;
+      RT.pendingKlines[tf] = {
+        t: +d.k.t, o: parseFloat(d.k.o), h: parseFloat(d.k.h), l: parseFloat(d.k.l), c: c, v: parseFloat(d.k.v)
+      };
+      applyLivePrice(c, { ts: d.E || Date.now(), noCandlePatch: true });
+    }
+  }
+
+  function handleOkxMessage(msg){
+    if(!msg) return;
+    if(msg.event === 'error') return;
+    if(msg.arg && msg.arg.channel === 'tickers' && Array.isArray(msg.data) && msg.data[0]){
+      const t = msg.data[0];
+      const last = parseFloat(t.last), open = parseFloat(t.open24h);
+      if(!(last > 0)) return;
+      applyLivePrice(last, {
+        change: open > 0 ? (last / open - 1) * 100 : null,
+        high: parseFloat(t.high24h) || null,
+        low: parseFloat(t.low24h) || null,
+        volume: parseFloat(t.vol24h) || null,
+        ts: parseInt(t.ts, 10) || Date.now()
+      });
+    }
+  }
+
+  // ── WebSocket 연결 관리 (Binance → OKX → REST 폴링) ────────
+  function clearConnectTimer(){ if(RT.connectTimer){ clearTimeout(RT.connectTimer); RT.connectTimer = null; } }
+  function stopRestPoll(){ if(RT.pollTimer){ clearInterval(RT.pollTimer); RT.pollTimer = null; } }
+
+  function closeWs(){
+    RT.wsGen++;
+    clearConnectTimer();
+    if(RT.ws){
+      const w = RT.ws;
+      RT.ws = null; RT.wsKind = null; RT.wsItem = null;
+      try{ w.onopen = w.onmessage = w.onerror = w.onclose = null; w.close(); }catch(e){}
+    }
+  }
+
+  function buildWsPlan(){
+    const plan = [];
+    if(RT.wsLastGood) plan.push(RT.wsLastGood);
+    BINANCE_WS_BASES.forEach(function(b){
+      if(!RT.wsLastGood || RT.wsLastGood.target !== b) plan.push({ kind: 'binance', target: b });
+    });
+    OKX_WS_URLS.forEach(function(u){
+      if(!RT.wsLastGood || RT.wsLastGood.target !== u) plan.push({ kind: 'okx', target: u });
+    });
+    return plan;
+  }
+
+  function connectBestWs(){
+    if(document.hidden) return;
+    RT.wsPlan = buildWsPlan();
+    RT.wsPlanIdx = 0;
+    tryNextWs();
+  }
+
+  function tryNextWs(){
+    if(document.hidden) return;
+    closeWs();
+    if(!RT.wsPlan){ RT.wsPlan = buildWsPlan(); RT.wsPlanIdx = 0; }
+    if(RT.wsPlanIdx >= RT.wsPlan.length){
+      RT.wsPlan = null;
+      if(RT.mode !== 'rest-poll'){ RT.mode = 'rest-poll'; setLiveStatus(); }
+      startRestPoll();
+      scheduleWsUpgrade();
+      return;
+    }
+    const item = RT.wsPlan[RT.wsPlanIdx++];
+    if(item.kind === 'binance') openBinanceWs(item);
+    else openOkxWs(item);
+  }
+
+  function onWsOpened(item, url){
+    RT.wsLastGood = item;
+    RT.wsPlanIdx = 0;
+    RT.mode = item.kind === 'binance' ? 'binance-ws' : 'okx-ws';
+    RT.lastMsgAt = Date.now();
+    if(RT.upgradeTimer){ clearTimeout(RT.upgradeTimer); RT.upgradeTimer = null; }
+    stopRestPoll();
+    setLiveStatus();
+  }
+
+  function openBinanceWs(item){
+    closeWs();
+    const gen = RT.wsGen;
+    const wasLive = (RT.mode === 'binance-ws');
+    const streams = ['btcusdt@miniTicker', 'btcusdt@kline_1h'];
+    if(CHART.tf !== '1h') streams.push('btcusdt@kline_' + CHART.tf);
+    const url = item.target + '/stream?streams=' + streams.join('/');
+    let ws;
+    try{ ws = new WebSocket(url); }catch(e){ RT.lastError = 'ws ctor ' + (e && e.message); tryNextWs(); return; }
+    RT.ws = ws; RT.wsKind = 'binance'; RT.wsItem = item;
+    if(!wasLive){ RT.mode = 'connecting'; setLiveStatus(); }
+    let opened = false;
+    RT.connectTimer = setTimeout(function(){
+      if(gen !== RT.wsGen) return;
+      if(!opened){ console.warn('[btc] Binance WS timeout → next endpoint'); tryNextWs(); }
+    }, RT_WS_TIMEOUT_MS);
+    ws.onopen = function(){
+      if(gen !== RT.wsGen) return;
+      opened = true; clearConnectTimer();
+      onWsOpened(item, url);
+    };
+    ws.onmessage = function(ev){
+      if(gen !== RT.wsGen) return;
+      let msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+      handleBinanceMessage(msg);
+    };
+    ws.onerror = function(){ if(gen !== RT.wsGen) return; if(!opened) tryNextWs(); };
+    ws.onclose = function(){ if(gen !== RT.wsGen) return; if(opened) handleWsDown(); else tryNextWs(); };
+  }
+
+  function openOkxWs(item){
+    closeWs();
+    const gen = RT.wsGen;
+    const wasLive = (RT.mode === 'okx-ws');
+    let ws;
+    try{ ws = new WebSocket(item.target); }catch(e){ RT.lastError = 'ws ctor ' + (e && e.message); tryNextWs(); return; }
+    RT.ws = ws; RT.wsKind = 'okx'; RT.wsItem = item;
+    if(!wasLive){ RT.mode = 'connecting'; setLiveStatus(); }
+    let opened = false;
+    RT.connectTimer = setTimeout(function(){
+      if(gen !== RT.wsGen) return;
+      if(!opened){ console.warn('[btc] OKX WS timeout → next endpoint'); tryNextWs(); }
+    }, RT_WS_TIMEOUT_MS);
+    ws.onopen = function(){
+      if(gen !== RT.wsGen) return;
+      opened = true; clearConnectTimer();
+      try{ ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'tickers', instId: 'BTC-USDT' }] })); }catch(e){}
+      onWsOpened(item, item.target);
+    };
+    ws.onmessage = function(ev){
+      if(gen !== RT.wsGen) return;
+      let msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+      handleOkxMessage(msg);
+    };
+    ws.onerror = function(){ if(gen !== RT.wsGen) return; if(!opened) tryNextWs(); };
+    ws.onclose = function(){ if(gen !== RT.wsGen) return; if(opened) handleWsDown(); else tryNextWs(); };
+  }
+
+  function handleWsDown(){
+    closeWs();
+    if(document.hidden) return;
+    RT.mode = 'connecting'; setLiveStatus();
+    startRestPoll();          // 끊김 순간부터 REST로 시세를 이어 받음
+    RT.wsPlan = buildWsPlan();
+    RT.wsPlanIdx = 0;
+    tryNextWs();
+  }
+
+  function rtResubscribe(){
+    // 차트 타임프레임 변경 시 kline 스트림 재구독 (Binance WS 사용 중일 때만)
+    if(document.hidden) return;
+    if(RT.mode !== 'binance-ws') return;
+    RT.wsPlan = buildWsPlan();
+    RT.wsPlanIdx = 0;
+    tryNextWs();
+  }
+
+  function scheduleWsUpgrade(){
+    if(RT.upgradeTimer) return;
+    RT.upgradeTimer = setTimeout(function(){
+      RT.upgradeTimer = null;
+      if(document.hidden) return;
+      if(RT.mode === 'rest-poll' || RT.mode === 'offline') connectBestWs();
+    }, RT_UPGRADE_MS);
+  }
+
+  function startRestPoll(){
+    if(RT.pollTimer) return;
+    const tick = function(){
+      if(document.hidden) return;
+      if(RT.mode === 'binance-ws' || RT.mode === 'okx-ws'){ stopRestPoll(); return; }
+      fetchTicker().then(function(){
+        if(RT.mode === 'offline'){ RT.mode = 'rest-poll'; setLiveStatus(); }
+        RT.lastMsgAt = Date.now();
+        applyLivePrice(LIVE.price, { ts: Date.now() });
+      }).catch(function(err){
+        RT.lastError = err && err.message ? err.message : String(err);
+        if(RT.mode === 'rest-poll'){ RT.mode = 'offline'; setLiveStatus(); }
+      });
+    };
+    RT.pollTimer = setInterval(tick, RT_POLL_MS);
+    tick();
+  }
+
+  function startWatchdog(){
+    if(RT.watchTimer) return;
+    RT.watchTimer = setInterval(function(){
+      if(document.hidden) return;
+      if(RT.mode === 'binance-ws' || RT.mode === 'okx-ws'){
+        const limit = RT.mode === 'binance-ws' ? 12000 : 30000;
+        if(Date.now() - RT.lastMsgAt > limit){
+          console.warn('[btc] realtime stream stale (' + RT.mode + ') → failover');
+          handleWsDown();
+        }
+      }
+    }, 4000);
+  }
+
+  function rtPause(){
+    closeWs();
+    stopRestPoll();
+    if(RT.heavyTimer){ clearTimeout(RT.heavyTimer); RT.heavyTimer = null; }
+    if(RT.flushTimer){ clearTimeout(RT.flushTimer); RT.flushTimer = null; }
+    if(RT.upgradeTimer){ clearTimeout(RT.upgradeTimer); RT.upgradeTimer = null; }
+    RT.pendingPrice = null;
+    RT.pendingKlines = {};
+    RT.mode = 'connecting';
+    setLiveStatus();
+  }
+
+  // ── 스로틀 렌더링 (rAF + 최소 간격) ────────────────────────
+  function paintHeavy(){
+    RT.lastHeavyAt = Date.now();
+    computeHybrid();
+    renderHybridBanner();
+    renderHeat();
+    renderKeyCards();
+    renderTfTable();
+    renderLevels();
+    updateSummary();
+  }
+
+  function paintLight(){
+    RT.lastLightAt = Date.now();
+    renderHero();
+    if(CHART.cross === null) updateReadout();
+    updateAtrPlan();
+    scheduleDraw();
+  }
+
+  function flushLiveRender(force){
+    if(document.hidden) return;
+    const now = Date.now();
+    applyPendingCandles();
+    if(force || now - RT.lastLightAt >= RT_LIGHT_MS - 40) paintLight();
+    if(force || now - RT.lastHeavyAt >= RT_HEAVY_MS - 40){
+      if(RT.heavyTimer){ clearTimeout(RT.heavyTimer); RT.heavyTimer = null; }
+      paintHeavy();
+    } else if(!RT.heavyTimer){
+      RT.heavyTimer = setTimeout(function(){
+        RT.heavyTimer = null;
+        if(document.hidden) return;
+        applyPendingCandles();
+        paintHeavy();
+        paintLight();
+      }, Math.max(60, RT_HEAVY_MS - (Date.now() - RT.lastHeavyAt)));
+    }
+  }
+
+  function scheduleLiveRender(force){
+    if(document.hidden) return;
+    if(force) RT.forceNext = true;
+    if(RT.flushTimer) return;
+    const wait = Math.max(0, RT_LIGHT_MS - (Date.now() - RT.lastLightAt));
+    RT.flushTimer = setTimeout(function(){
+      RT.flushTimer = null;
+      const f = RT.forceNext; RT.forceNext = false;
+      flushLiveRender(f);
+    }, wait);
+  }
+
+  // ═══════════════════════════════════════════════════════════
   //  Indicators (ported from server-side Python)
   // ═══════════════════════════════════════════════════════════
   function emaSeries(values, period){
@@ -1461,6 +1939,7 @@
   const CHART = {
     tf: '1h',
     data: {},
+    raw: {},
     fetchedAt: {},
     overlays: { ema: true, bb: true, ma120: true, atr: true },
     cross: null,
@@ -1678,7 +2157,9 @@
     return getKlines(tf, KLINE_LIMITS[tf] || 200)
       .then(function(raw){
         if(!Array.isArray(raw) || raw.length < 2) throw new Error('no klines');
-        const payload = buildKlinePayload(tf, raw);
+        const rawCopy = raw.map(function(r){ return [r[0], r[1], r[2], r[3], r[4], r[5], r[6]]; });
+        CHART.raw[tf] = rawCopy;
+        const payload = buildKlinePayload(tf, rawCopy);
         CHART.data[tf] = payload;
         CHART.fetchedAt[tf] = Date.now();
         TFINFO[tf] = buildTfInfo(payload);
@@ -1716,6 +2197,7 @@
     updateAtrPlan();
     const fresh = CHART.data[tf] && (Date.now() - (CHART.fetchedAt[tf] || 0) < 45000);
     if(fresh) scheduleDraw(); else loadChartTf(tf);
+    rtResubscribe();
   }
   window.setChartTf = setChartTf;
 
@@ -2196,7 +2678,17 @@
     const high = LIVE.high || (price * 1.02);
 
     const priceEl = document.getElementById('btcPrice');
-    if(priceEl) priceEl.textContent = fmtPrice(price);
+    if(priceEl){
+      const txt = fmtPrice(price);
+      if(priceEl.textContent !== txt) priceEl.textContent = txt;
+      if(RT.lastPriceShown !== null && RT.lastPriceShown !== undefined && price !== RT.lastPriceShown){
+        priceEl.classList.remove('tick-up', 'tick-down');
+        priceEl.classList.add(price > RT.lastPriceShown ? 'tick-up' : 'tick-down');
+        clearTimeout(RT.tickFlashTimer);
+        RT.tickFlashTimer = setTimeout(function(){ priceEl.classList.remove('tick-up', 'tick-down'); }, 420);
+      }
+      RT.lastPriceShown = price;
+    }
     const chgEl = document.getElementById('btcChange');
     if(chgEl){
       chgEl.textContent = (change >= 0 ? '+' : '') + change.toFixed(2) + '%';
@@ -3024,6 +3516,9 @@
   renderTfTable();
   scheduleDraw();
   loadAll();
+  setLiveStatus();
+  connectBestWs();
+  startWatchdog();
 
   // Redraw on resize / tab change
   window.addEventListener('resize', function(){ scheduleDraw(); });
@@ -3034,27 +3529,45 @@
     }
   }
 
-  // Light auto refresh every 30s when visible
+  // 30초 주기 보조 새로고침 — WS 실시간 중에는 24h 통계·김프·펀딩비·캔들 정합성 보정만
   setInterval(function(){
     if(document.hidden) return;
-    refreshTickerAndViews();
-    refreshHeat();
-    if(Date.now() - (CHART.fetchedAt[CHART.tf] || 0) > 60000) loadChartTf(CHART.tf, true);
+    const wsLive = (RT.mode === 'binance-ws' || RT.mode === 'okx-ws');
+    if(wsLive){
+      refreshHeat();
+      // kline 스트림을 받지 않는 OKX WS 모드에서는 캔들을 더 자주 REST로 보정
+      const klineTtl = RT.mode === 'binance-ws' ? 90000 : 15000;
+      if(Date.now() - (CHART.fetchedAt[CHART.tf] || 0) > klineTtl) loadChartTf(CHART.tf, true);
+    } else {
+      refreshTickerAndViews();
+      refreshHeat();
+      const klineTtl2 = CHART.tf === '15m' ? 20000 : 30000;
+      if(Date.now() - (CHART.fetchedAt[CHART.tf] || 0) > klineTtl2) loadChartTf(CHART.tf, true);
+    }
+    if(Date.now() - (DAILY.fetchedAt || 0) > 300000) loadChartTf('1d', true);
   }, 30000);
   document.addEventListener('visibilitychange', function(){
-    if(!document.hidden) doRefresh();
+    if(document.hidden){ rtPause(); return; }
+    RT.mode = 'connecting'; setLiveStatus();
+    doRefresh();
+    connectBestWs();
   });
 
   // Debug hook for automated verification
   window.__btcApp = {
     getState: function(){
       const badgeEl = document.getElementById('levBadge');
+      const cur = CHART.data[CHART.tf];
+      const lastRaw = CHART.raw[CHART.tf] ? CHART.raw[CHART.tf][CHART.raw[CHART.tf].length - 1] : null;
       return {
         LIVE: LIVE, HEAT: HEAT, HYBRID: HYBRID, TFINFO: TFINFO, tf: CHART.tf,
         hasData: !!(CHART.data[CHART.tf] && CHART.data[CHART.tf].c), geo: CHART.geo, error: CHART.error, loading: Object.assign({}, CHART.loading),
         invest: { mode: INVEST.mode, lev: INVEST.lev, effLev: effLev(), mult: currentAtrMult(), label: investLabel(), badge: badgeEl ? badgeEl.textContent : null },
         plan: computeAtrPlan(CHART.data[CHART.tf]),
-        plan1h: computeAtrPlan(CHART.data['1h'])
+        plan1h: computeAtrPlan(CHART.data['1h']),
+        lastCandle: cur ? { t: cur.times[cur.times.length - 1], o: cur.o[cur.o.length - 1], h: cur.h[cur.h.length - 1], l: cur.l[cur.l.length - 1], c: cur.c[cur.c.length - 1], rsi: cur.rsi14[cur.rsi14.length - 1] } : null,
+        lastRaw: lastRaw ? { t: lastRaw[0], o: lastRaw[1], h: lastRaw[2], l: lastRaw[3], c: lastRaw[4], v: lastRaw[5] } : null,
+        rt: { mode: RT.mode, wsKind: RT.wsKind, ticks: RT.ticks, lastMsgAgoMs: RT.lastMsgAt ? (Date.now() - RT.lastMsgAt) : null, lastGood: RT.wsLastGood, lastError: RT.lastError, hasRaw: !!CHART.raw[CHART.tf], pillState: (function(){ const p = document.getElementById('liveStatus'); return p ? p.getAttribute('data-state') : null; })(), pillText: (function(){ const p = document.getElementById('liveStatusText'); return p ? p.textContent : null; })() }
       };
     }
   };
